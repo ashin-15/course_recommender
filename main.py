@@ -42,6 +42,8 @@ from src import (
     LearningPathGenerator,
 )
 from src.semantic_recommender import SemanticRecommender as CourseRecommender
+from src.collaborative import load_interactions, load_course_mapping, CollaborativeRecommender
+from src.hybrid_recommender import HybridRecommender
 
 # ──────────────────────────────────────────────────────────────────────
 # Logging
@@ -55,7 +57,7 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 # Columns shown in recommendation tables
-DISPLAY_COLS = ["title", "platform", "difficulty", "rating", "duration", "final_score"]
+DISPLAY_COLS = ["title", "platform", "difficulty", "rating", "duration", "semantic_score", "collaborative_score", "final_score"]
 
 
 # ──────────────────────────────────────────────────────────────────────
@@ -71,9 +73,9 @@ def print_recommendations(df: pd.DataFrame, heading: str):
     for i, row in df[cols].iterrows():
         print(f"  {i + 1:>2}. {row.get('title', 'N/A')}")
         details = []
-        for col in ["platform", "difficulty", "rating", "duration", "final_score"]:
+        for col in ["platform", "difficulty", "rating", "duration", "semantic_score", "collaborative_score", "final_score"]:
             if col in row and row[col] not in ("", None):
-                val = f"{row[col]:.4f}" if col == "final_score" else row[col]
+                val = f"{row[col]:.4f}" if "score" in col else row[col]
                 details.append(f"{col}: {val}")
         print(f"      {' | '.join(details)}")
     print()
@@ -101,20 +103,43 @@ def main(args: argparse.Namespace):
         recommender.save()
         logger.info("Model artifacts saved.")
 
-    # ── 3. Build ranker ─────────────────────────────────────────────
+    # ── 3. Fit collaborative recommender ────────────────────────────
+    logger.info("Step 3 / 5 — Fitting collaborative recommender")
+    interactions_df = load_interactions(args.interactions_path)
+    course_map = load_course_mapping(args.course_map_path)
+    cf_recommender = CollaborativeRecommender()
+    cf_recommender.fit(interactions_df)
+
+    # ── 4. Build ranker & hybrid recommender ────────────────────────────
+    # For the semantic ranker, redistribute collaborative weight into similarity to ensure sum is 1.0
     ranker = HybridRanker(
-        w_similarity=args.w_sim,
+        w_similarity=args.w_semantic + args.w_collaborative,
         w_rating=args.w_rating,
         w_popularity=args.w_pop,
     )
-    logger.info("Ranker: %s", ranker)
+    hybrid_recommender = HybridRecommender(
+        semantic_recommender=recommender,
+        collaborative_recommender=cf_recommender,
+        course_map=course_map,
+        w_semantic=args.w_semantic,
+        w_collaborative=args.w_collaborative,
+        w_rating=args.w_rating,
+        w_popularity=args.w_pop,
+    )
+    logger.info("Hybrid Recommender ready.")
 
-    # ── 4a. Personalized recommendations ────────────────────────────
+    # ── 5a. Personalized recommendations ────────────────────────────
     if args.query:
-        logger.info("Step 3 / 4 — Personalized recommendations")
-        raw = recommender.recommend_by_query(args.query, top_n=30)
-        ranked = ranker.rank(raw, top_n=10)
-        print_recommendations(ranked, f"Top 10 Recommendations for: '{args.query}'")
+        logger.info("Step 5 / 5 — Personalized recommendations")
+        if args.user_id:
+            logger.info("Using Hybrid Recommender for user_id: '%s'", args.user_id)
+            ranked = hybrid_recommender.get_recommendations(args.user_id, args.query, top_n=args.top_n)
+        else:
+            logger.info("No user_id provided. Using pure Semantic Recommender.")
+            raw = recommender.recommend_by_query(args.query, top_n=30)
+            ranked = ranker.rank(raw, top_n=args.top_n)
+            
+        print_recommendations(ranked, f"Top {args.top_n} Recommendations for: '{args.query}'")
 
     # ── 4b. Similar-course recommendations ──────────────────────────
     if args.similar:
@@ -130,11 +155,12 @@ def main(args: argparse.Namespace):
         path = path_gen.generate(args.path_goal, n_per_level=3)
         print(path_gen.display(path))
 
-    # ── 4d. Evaluation ──────────────────────────────────────────────
+    # ── 5d. Evaluation ──────────────────────────────────────────────
     if args.evaluate:
-        logger.info("Step 4 / 4 — Running evaluation (category proxy)")
+        logger.info("Step 5 / 5 — Running evaluation")
         evaluator = RecommendationEvaluator()
         try:
+            logger.info("--- Semantic Evaluation ---")
             metrics = evaluator.evaluate_category_proxy(
                 df,
                 recommender,
@@ -163,7 +189,21 @@ def parse_args() -> argparse.Namespace:
         help="Path to the courses CSV file"
     )
 
+    # Collaborative Data
+    parser.add_argument(
+        "--interactions-path", default="data/interactions/online_course_recommendation.csv",
+        help="Path to the user-course interactions CSV file"
+    )
+    parser.add_argument(
+        "--course-map-path", default="data/mappings/course_map.csv",
+        help="Path to the course mapping CSV file"
+    )
+
     # Recommendations
+    parser.add_argument(
+        "--user-id", default=None,
+        help="User ID for collaborative filtering context"
+    )
     parser.add_argument(
         "--query", default="machine learning python",
         help="Free-text query for personalized recommendations"
@@ -184,9 +224,10 @@ def parse_args() -> argparse.Namespace:
     )
 
     # Ranker weights
-    parser.add_argument("--w-sim",    type=float, default=0.6, help="Similarity weight")
-    parser.add_argument("--w-rating", type=float, default=0.2, help="Rating weight")
-    parser.add_argument("--w-pop",    type=float, default=0.2, help="Popularity weight")
+    parser.add_argument("--w-semantic",    type=float, default=0.50, help="Semantic weight")
+    parser.add_argument("--w-collaborative", type=float, default=0.30, help="Collaborative weight")
+    parser.add_argument("--w-rating", type=float, default=0.10, help="Rating weight")
+    parser.add_argument("--w-pop",    type=float, default=0.10, help="Popularity weight")
 
     # Evaluation
     parser.add_argument(

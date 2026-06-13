@@ -314,6 +314,80 @@ class RecommendationEvaluator:
         )
         return self.evaluate_all(queries, k=k)
 
+    def evaluate_collaborative(self, cf_recommender) -> dict[str, float]:
+        """
+        Evaluate Collaborative Recommender using RMSE and MAE on its trainset.
+        Note: True evaluation is better done via cross_validate (as in app.py).
+        """
+        if cf_recommender.trainset is None:
+            return {}
+        try:
+            from surprise import accuracy
+            predictions = cf_recommender.model.test(cf_recommender.trainset.build_testset())
+            return {
+                "RMSE": float(accuracy.rmse(predictions, verbose=False)),
+                "MAE": float(accuracy.mae(predictions, verbose=False))
+            }
+        except Exception as e:
+            logger.error("CF Evaluation failed: %s", e)
+            return {}
+
+    def evaluate_hybrid(
+        self,
+        df: pd.DataFrame,
+        hybrid_recommender,
+        user_id: Any,
+        k: int = 10,
+        n_samples: int = 200,
+        seed: int = 42,
+        relevant_n: int = 8,
+        min_similarity: float = 0.30,
+    ) -> dict[str, float]:
+        """
+        Offline proxy evaluation for the Hybrid Recommender.
+        
+        Ground truth: Uses Semantic embedding proxy (since we want hybrid to still
+        retrieve semantically relevant courses), and tests the HybridRecommender's
+        re-ranking ability.
+        """
+        np.random.seed(seed)
+
+        semantic_rec = hybrid_recommender.semantic_recommender
+        vectors = getattr(semantic_rec, "embeddings", None)
+        if vectors is None:
+            raise RuntimeError("SemanticRecommender lacks embeddings.")
+
+        titles = df["title"].tolist()
+        sample_idxs = np.random.choice(len(df), size=min(n_samples, len(df)), replace=False)
+        queries: list[dict] = []
+
+        for idx in sample_idxs:
+            row = df.iloc[idx]
+            relevant = self._similarity_proxy_relevant(
+                idx, vectors, titles, top_n=relevant_n, min_similarity=min_similarity
+            )
+            if len(relevant) < 1:
+                continue
+
+            try:
+                # Use HybridRecommender directly
+                recs_df = hybrid_recommender.get_recommendations(user_id, row["title"], top_n=k)
+            except Exception as exc:
+                logger.warning("Skipping '%s': %s", row["title"], exc)
+                continue
+
+            queries.append({"recommended": recs_df["title"].tolist(), "relevant": relevant})
+
+        if not queries:
+            raise RuntimeError("No valid query pairs produced.")
+
+        mean_r = np.mean([len(q["relevant"]) for q in queries])
+        logger.info(
+            "Evaluating Hybrid over %d query pairs for user '%s' (mean |R| = %.2f)...",
+            len(queries), user_id, mean_r
+        )
+        return self.evaluate_all(queries, k=k)
+
     # ------------------------------------------------------------------
     # Pretty-print results
     # ------------------------------------------------------------------

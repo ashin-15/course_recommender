@@ -1,6 +1,6 @@
 # Personalised Course Recommendation System
 
-> ML-powered platform that recommends online courses based on interests, skills, experience level, and career goals.
+> ML-powered platform that recommends online courses using a Hybrid approach: Semantic Search (Sentence Transformers) + User-Based Collaborative Filtering (k-NN).
 
 ---
 
@@ -9,21 +9,27 @@
 ```
 course-recommender/
 ├── data/                  
-│   └── processed/
-│       └── courses.csv        ← Final cleaned catalog (use this for recs)
+│   ├── processed/
+│   │   └── courses.csv                 ← Final cleaned catalog (use this for recs)
+│   ├── interactions/
+│   │   └── online_course_recommendation.csv ← Collaborative interactions data
+│   └── mappings/
+│       └── course_map.csv              ← Maps CF IDs to catalog titles
 ├── models/                
-│   └── embeddings.npy     ← Saved Sentence Transformer embeddings (cache)
+│   └── embeddings.npy                  ← Saved Sentence Transformer embeddings (cache)
 ├── notebooks/             
 │   └── 01_eda.ipynb       
 ├── src/
 │   ├── __init__.py
-│   ├── preprocess.py          ← DataPreprocessor & final clean pipeline
-│   ├── recommender.py         ← CourseRecommender (Legacy TF-IDF)
-│   ├── semantic_recommender.py← SemanticRecommender (Sentence Transformers)
-│   ├── ranker.py              ← HybridRanker (similarity + rating + popularity)
-│   ├── evaluation.py          ← RecommendationEvaluator
-│   └── learning_path.py       ← LearningPathGenerator
-├── app.py                 ← Streamlit frontend
+│   ├── preprocess.py                   ← DataPreprocessor & final clean pipeline
+│   ├── semantic_recommender.py         ← SemanticRecommender (Sentence Transformers)
+│   ├── collaborative.py                ← CollaborativeRecommender (User-Based KNN via scikit-surprise)
+│   ├── hybrid_recommender.py           ← Orchestrates Hybrid scoring (Semantic + CF + Rating + Pop)
+│   ├── ranker.py                       ← HybridRanker (Semantic fallback ranking)
+│   ├── evaluation.py                   ← RecommendationEvaluator
+│   └── learning_path.py                ← LearningPathGenerator
+├── app.py                              ← Streamlit frontend
+
 ├── main.py                ← CLI entry point
 ├── requirements.txt
 ├── uv.lock
@@ -63,22 +69,22 @@ This applies level normalisation, parses reviews/students, strips special charac
 
 ## Quick Start
 
-### CLI (Semantic Search)
+### CLI (Hybrid & Semantic Search)
 
 Make sure your virtual environment is activated.
 
 ```bash
-# 1. Fit the model and compute semantic embeddings (first run is slow, saves cached embeddings.npy)
-.venv\Scripts\python main.py --data-path data/processed/courses.csv --query "machine learning python" --save-model --evaluate
+# 1. Pure Semantic Query (no user login)
+.venv\Scripts\python main.py --query "machine learning python"
 
-# 2. Subsequent queries load from cache instantly (< 0.1 seconds)
-.venv\Scripts\python main.py --data-path data/processed/courses.csv --query "deep learning pytorch"
+# 2. Hybrid Query (provides personalized collaborative score for 'U001')
+.venv\Scripts\python main.py --query "data science" --user-id "U001"
 
-# Find semantically similar courses to a specific title
-.venv\Scripts\python main.py --data-path data/processed/courses.csv --similar "Introduction to Python"
+# 3. Find semantically similar courses to a specific title
+.venv\Scripts\python main.py --similar "Introduction to Python"
 
-# Custom hybrid ranker weights
-.venv\Scripts\python main.py --data-path data/processed/courses.csv --query "data science" --w-sim 0.7 --w-rating 0.15 --w-pop 0.15
+# 4. Custom hybrid ranker weights
+.venv\Scripts\python main.py --query "data science" --user-id "U001" --w-semantic 0.6 --w-collaborative 0.2 --w-rating 0.1 --w-pop 0.1
 ```
 
 ### Streamlit web app
@@ -94,45 +100,55 @@ To start the interactive UI:
 ## Architecture
 
 ```
-courses.csv (Unified Course Catalog)
+User Query + User ID
+    │
+    ├──▶ [Semantic Recommender] (SentenceTransformer: all-MiniLM-L6-v2)
+    │        ↳ Retrieves Top 100 semantic candidates
+    │
+    └──▶ [Collaborative Recommender] (scikit-surprise User-Based KNN)
+             ↳ Predicts rating scores based on historical interactions
     │
     ▼
-DataPreprocessor            # Level mapping, clean_text(), title/skills boosting
+[Hybrid Recommender]
+    ↳ Normalizes and merges scores: 0.5·Semantic + 0.3·CF + 0.1·Rating + 0.1·Pop
     │
-    ▼
-SemanticRecommender         # SentenceTransformer (all-MiniLM-L6-v2) -> 384-dim dense embeddings
-    │                       # similarity_score = cosine_similarity(query_emb, course_embs)
-    ▼
-HybridRanker                # final = 0.6·sim_norm + 0.2·rating_score + 0.2·popularity_score
+    ├──▶ Streamlit UI / CLI Output
     │
-    ├──▶ LearningPathGenerator   # Tiers curriculum: Beginner -> Intermediate -> Advanced
+    ├──▶ [LearningPathGenerator] (Tiers curriculum: Beginner -> Intermediate -> Advanced)
     │
-    └──▶ RecommendationEvaluator # Category-proxy validation framework (Precision/Recall/NDCG)
+    └──▶ [RecommendationEvaluator] (Semantic Proxy & CF RMSE/MAE Evaluation)
 ```
 
 ---
 
 ## Recommendation Engine
 
-### Semantic Vector Search
-The system implements meaning-based search using **Sentence Transformers** to address the limitations of keyword matching (TF-IDF):
+### 1. Semantic Vector Search
+The system implements meaning-based search using **Sentence Transformers**:
 - **Model**: `all-MiniLM-L6-v2` (384-dimensional dense vectors).
-- **Text Formulation**: `combined_text` features structured field boosting (`title x 4` + `skills x 3` + `category x 2` + `description x 1` + metadata) to guide semantic attention.
-- **Smart Caching**: Generating embeddings for all 42k courses on CPU takes about 6-9 minutes. The pipeline automatically checks for and loads from `models/embeddings.npy` if the file exists and the shape matches the current dataset size, making subsequent initialisations instantaneous.
+- **Text Formulation**: `combined_text` features structured field boosting (`title x 4` + `skills x 3` + `category x 2` + `description x 1` + metadata).
+- **Smart Caching**: Caches embeddings to `models/embeddings.npy` making subsequent initialisations instantaneous.
+
+### 2. User-Based Collaborative Filtering (KNN)
+The system leverages **scikit-surprise** to compute direct user-to-user similarities based on historical interaction data:
+- **Model**: `KNNBasic(user_based=True)` using cosine similarity.
+- Treats clicks/views as implicit feedback (rating=1.0).
+- Gracefully handles cold-start users by falling back entirely to the Semantic pipeline.
 
 ---
 
 ## Hybrid Ranking Formula
 
 ```
-final_score = 0.6 × sim_norm + 0.2 × rating_score + 0.2 × popularity_score
+final_score = 0.50 × semantic_score + 0.30 × collaborative_score + 0.10 × rating_score + 0.10 × popularity_score
 ```
 
-- `sim_norm`         — cosine similarity (semantic), min-max normalised within result set
-- `rating_score`     — normalised average platform rating (0–1)
-- `popularity_score` — log-normalised review count (0–1)
+- `semantic_score`      — cosine similarity (semantic), min-max normalised
+- `collaborative_score` — predicted KNN rating based on user interactions, min-max normalised (0 for unseen users)
+- `rating_score`        — normalised average platform rating (0–1)
+- `popularity_score`    — log-normalised review count (0–1)
 
-Weights can be adjusted via `--w-sim`, `--w-rating`, `--w-pop` CLI flags.
+Weights can be adjusted via `--w-semantic`, `--w-collaborative`, `--w-rating`, `--w-pop` CLI flags.
 
 ---
 
