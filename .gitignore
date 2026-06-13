@@ -1,0 +1,38 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv/
+
+# Environment variables / credentials
+.env
+.env.*
+
+# Local IDE configuration directories
+.vscode/
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.swp
+
+# Datasets and model checkpoints
+data/**/*.csv
+data/**/*.xlsx
+data/**/*.parquet
+models/**/*.pkl
+models/**/*.h5
+models/**/*.pt
+models/**/*.bin
+models/**/*.onnx
+models/**/*.joblib
+
+# OS-generated files
+.DS_Store
+Thumbs.db
