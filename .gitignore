@@ -22,19 +22,6 @@ wheels/
 *.sln
 *.swp
 
-# Datasets and model checkpoints
-data/**/*.csv
-data/**/*.xlsx
-data/**/*.parquet
-models/**/*.pkl
-models/**/*.h5
-models/**/*.pt
-models/**/*.bin
-models/**/*.onnx
-models/**/*.joblib
-models/**/*.npy
-models/**/*.parquet
-
 # OS-generated files
 .DS_Store
 Thumbs.db
