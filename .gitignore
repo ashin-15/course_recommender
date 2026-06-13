@@ -32,6 +32,8 @@ models/**/*.pt
 models/**/*.bin
 models/**/*.onnx
 models/**/*.joblib
+models/**/*.npy
+models/**/*.parquet
 
 # OS-generated files
 .DS_Store

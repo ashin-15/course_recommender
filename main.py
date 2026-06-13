@@ -37,11 +37,11 @@ import pandas as pd
 
 from src import (
     DataPreprocessor,
-    CourseRecommender,
     HybridRanker,
     RecommendationEvaluator,
     LearningPathGenerator,
 )
+from src.semantic_recommender import SemanticRecommender as CourseRecommender
 
 # ──────────────────────────────────────────────────────────────────────
 # Logging

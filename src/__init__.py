@@ -1,5 +1,5 @@
 from .preprocess import DataPreprocessor
-from .recommender import CourseRecommender
+from .semantic_recommender import SemanticRecommender as CourseRecommender
 from .ranker import HybridRanker
 from .evaluation import RecommendationEvaluator
 from .learning_path import LearningPathGenerator

@@ -84,7 +84,7 @@ def show_course_table(df: pd.DataFrame):
 
 with st.sidebar:
     st.title("🎓 Course Recommender")
-    data_path = st.text_input("Dataset path", value="data/courses.csv")
+    data_path = st.text_input("Dataset path", value="data/processed/courses.csv")
     st.divider()
     page = st.radio(
         "Navigate",

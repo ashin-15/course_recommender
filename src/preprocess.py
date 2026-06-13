@@ -368,78 +368,16 @@ def print_validation_report(df: pd.DataFrame):
 # Phase 9: Master pipeline entry point
 # ---------------------------------------------------------------------------
 
-def run_pipeline(input_path: str, output_path: str):
+def run_pipeline(raw_dir: str, output_path: str):
     """
-    Phase 9 - Complete production preprocessing pipeline.
-
-    Accepts either:
-      (a) the merged intermediate courses.csv from preprocess.py
-      (b) any re-pass of the already-cleaned catalog
-
-    Steps:
-      1. Load with explicit dtype=str for all text cols (suppresses dtype warnings)
-      2. Fix text columns (NaN -> "" with guaranteed str cast)
-      3. Normalize levels
-      4. Sync difficulty column to normalized level
-      5. Apply clean_text() to all text feature columns
-      6. Rebuild combined_text with improved boosted weighting
-      7. Recompute rating_score and popularity_score from clean numerics
-      8. Run full validation report + readiness check
-      9. Export final production CSV
+    Phase 9 - Complete production preprocessing pipeline from raw datasets.
     """
-    logger.info("Loading: %s", input_path)
-    text_dtypes = {
-        col: str for col in
-        TEXT_COLS + ["level", "difficulty", "duration", "platform", "combined_text"]
-    }
-    df = pd.read_csv(input_path, dtype=text_dtypes, low_memory=False)
-    logger.info("Loaded: %d rows x %d columns", *df.shape)
-
-    # Phase 2
-    logger.info("Phase 2: Fixing text columns...")
-    df = fix_text_columns(df)
-    validate_text_nulls(df)
-
-    # Phase 3
-    logger.info("Phase 3: Normalizing levels...")
-    df = normalize_levels(df)
-
-    # Phase 4
-    logger.info("Phase 4: Syncing level/difficulty...")
-    df = sync_level_columns(df)
-
-    # Phase 5
-    logger.info("Phase 5: Applying clean_text()...")
-    df = apply_text_cleaning(df)
-
-    # Phase 6
-    logger.info("Phase 6: Rebuilding combined_text...")
-    df = build_combined_text(df)
-
-    # Phase 7 - recompute numeric scores from clean data
-    logger.info("Phase 7: Recomputing scores...")
-    df["rating"]   = pd.to_numeric(df["rating"],   errors="coerce")
-    df["reviews"]  = pd.to_numeric(df["reviews"],  errors="coerce").fillna(0.0)
-    df["students"] = pd.to_numeric(df["students"], errors="coerce").fillna(0.0)
-
-    # Rating: platform-level median imputation then global fallback
-    global_median = df["rating"].median()
-    df["rating"] = (
-        df.groupby("platform")["rating"]
-        .transform(lambda x: x.fillna(x.median()) if not x.isna().all() else x)
-    )
-    df["rating"] = df["rating"].fillna(global_median if not pd.isna(global_median) else 0.0)
-
-    max_rating = df["rating"].max()
-    df["rating_score"] = (
-        (df["rating"] / max_rating).clip(0.0, 1.0) if max_rating > 0 else 0.0
-    )
-
-    log_reviews = np.log1p(df["reviews"])
-    max_log = log_reviews.max()
-    df["popularity_score"] = (
-        (log_reviews / max_log).clip(0.0, 1.0) if max_log > 0 else 0.0
-    )
+    logger.info("Initializing DataPreprocessor for raw data directory: %s", raw_dir)
+    processor = DataPreprocessor("")
+    processor.preprocess_raw_data(raw_dir)
+    processor.clean()
+    processor.engineer_features()
+    df = processor.get_dataframe()
 
     # Phase 8 - validation report
     print_validation_report(df)
@@ -673,12 +611,12 @@ if __name__ == "__main__":
     )
     parser.add_argument(
         "--input",
-        default="data/processed/courses.csv",
-        help="Input CSV path"
+        default="data/raw",
+        help="Input raw datasets directory"
     )
     parser.add_argument(
         "--output",
-        default="data/processed/courses_final.csv",
+        default="data/processed/courses.csv",
         help="Output CSV path for production catalog"
     )
     args = parser.parse_args()
