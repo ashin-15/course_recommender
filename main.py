@@ -4,17 +4,17 @@ main.py — CLI entry point for the Course Recommendation System.
 Examples
 --------
 # Basic run (personalized recs + learning path + evaluation)
-python main.py --data-path data/courses.csv --query "machine learning python" \\
+python main.py --data-path data/processed/courses.csv --query "machine learning python" \\
                --path-goal "data science" --evaluate
 
 # Find courses similar to a specific course
-python main.py --data-path data/courses.csv --similar "Introduction to Python"
+python main.py --data-path data/processed/courses.csv --similar "Introduction to Python"
 
 # Save model artifacts to disk after fitting
-python main.py --data-path data/courses.csv --save-model
+python main.py --data-path data/processed/courses.csv --save-model
 
 # Adjust hybrid ranker weights
-python main.py --data-path data/courses.csv --w-sim 0.7 --w-rating 0.15 --w-pop 0.15
+python main.py --data-path data/processed/courses.csv --w-sim 0.7 --w-rating 0.15 --w-pop 0.15
 """
 
 import argparse
@@ -159,7 +159,7 @@ def parse_args() -> argparse.Namespace:
 
     # Dataset
     parser.add_argument(
-        "--data-path", default="data/courses.csv",
+        "--data-path", default="data/processed/courses.csv",
         help="Path to the courses CSV file"
     )
 
@@ -201,7 +201,7 @@ def parse_args() -> argparse.Namespace:
     # Persistence
     parser.add_argument(
         "--save-model", action="store_true",
-        help="Save fitted TF-IDF model artifacts to models/"
+        help="Save fitted semantic recommender embeddings to models/"
     )
 
     return parser.parse_args()

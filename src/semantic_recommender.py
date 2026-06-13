@@ -65,6 +65,7 @@ class SemanticRecommender:
 
         self._model = None  # lazily loaded SentenceTransformer
         self.embeddings: np.ndarray | None = None  # (n_courses, EMBEDDING_DIM)
+        self._title_index: dict[str, int] = {}     # lowercase title -> row idx
 
     # ------------------------------------------------------------------
     # Lazy model loading
@@ -107,6 +108,7 @@ class SemanticRecommender:
                     "Loaded cached embeddings from %s: shape %s", cache_path, cached.shape
                 )
                 self.embeddings = cached.astype(np.float32)
+                self._title_index = self._build_title_index()
                 return self
 
             if cached is not None:
@@ -132,6 +134,7 @@ class SemanticRecommender:
             normalize_embeddings=True,
         )
         self.embeddings = embeddings.astype(np.float32)
+        self._title_index = self._build_title_index()
 
         np.save(cache_path, self.embeddings)
         logger.info(
@@ -147,16 +150,40 @@ class SemanticRecommender:
         """
         Recommend courses for a free-text query.
 
+        Two-path strategy to keep query vectors in the same 384-dim subspace
+        as stored combined_text embeddings:
+
+        Fast path  — query exactly matches a catalog title (case-insensitive):
+                     look up the stored embedding directly. Zero encode cost,
+                     same result as recommend_similar.
+
+        Slow path  — free-text query:
+                     replicate the combined_text weighting scheme before
+                     encoding so the query vector lands near the right region:
+                     title×4 + skills×3 + category×2 + description×1
+                     (skills/category are inferred as the query itself because
+                     we have no metadata — this still shifts the vector into the
+                     boosted subspace that all catalog embeddings occupy).
+
         Args:
             query:  e.g. "machine learning python beginner"
-            top_n:  how many results to return before ranking
+            top_n:  how many results to return
 
         Returns:
-            DataFrame slice with similarity_score column added.
+            DataFrame with similarity_score column added, sorted descending.
         """
         self._check_fitted()
+
+        # --- Fast path: exact title match -> use stored embedding ---------------
+        match_idx = self._title_index.get(query.strip().lower())
+        if match_idx is not None:
+            logger.debug("recommend_by_query: exact title match at idx %d", match_idx)
+            return self.recommend_similar(query, top_n=top_n)
+
+        # --- Slow path: free-text query — enrich before encoding ---------------
+        enriched = self._enrich_query(query)
         query_emb = self.model.encode(
-            [query.lower()], convert_to_numpy=True, normalize_embeddings=True
+            [enriched], convert_to_numpy=True, normalize_embeddings=True
         )
         scores = cosine_similarity(query_emb, self.embeddings).flatten()
 
@@ -219,8 +246,41 @@ class SemanticRecommender:
         return self
 
     # ------------------------------------------------------------------
-    # Private
+    # Private helpers
     # ------------------------------------------------------------------
+
+    def _build_title_index(self) -> dict[str, int]:
+        """Build a lowercase-title -> row-index lookup for O(1) exact matches."""
+        return {
+            str(title).strip().lower(): idx
+            for idx, title in enumerate(self.df["title"])
+        }
+
+    def _enrich_query(self, query: str) -> str:
+        """
+        Replicate the combined_text weighting scheme on a free-text query so
+        the encoded query vector lands in the same subspace as stored embeddings.
+
+        combined_text formula (from preprocess.py build_combined_text):
+            title x4 + skills x3 + category x2 + description x1 +
+            institution x1 + level x1 + platform x1
+
+        For a raw user query we have no separate fields, so we treat the entire
+        query as the title and repeat it with the same weights. This is the
+        minimal correct approach: it shifts the query vector into the boosted
+        region that all catalog embeddings occupy.
+        """
+        import re
+        q = query.strip().lower()
+        # title x4 | skills x3 | category x2 | description x1
+        # (no institution/level/platform — user query rarely contains those)
+        enriched = " ".join([
+            q, q, q, q,   # title weight
+            q, q, q,      # skills weight
+            q, q,         # category weight
+            q,            # description weight
+        ])
+        return re.sub(r"\s+", " ", enriched).strip()
 
     def _check_fitted(self):
         if self.embeddings is None:

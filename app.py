@@ -1,4 +1,4 @@
-"""
+r"""
 app.py — Streamlit frontend for the Course Recommendation System.
 
 Pages:
@@ -8,7 +8,7 @@ Pages:
   4. 📊 Analytics       — evaluation metrics + dataset stats
 
 Run:
-    streamlit run app.py -- --data-path data/courses.csv
+    .venv\Scripts\python -m streamlit run app.py
 """
 
 import argparse
@@ -53,7 +53,7 @@ def load_data(data_path: str) -> pd.DataFrame:
     return proc.get_dataframe()
 
 
-@st.cache_resource(show_spinner="Fitting TF-IDF recommender …")
+@st.cache_resource(show_spinner="Fitting semantic recommender …")
 def load_recommender(data_path: str) -> tuple[CourseRecommender, HybridRanker]:
     df = load_data(data_path)
     rec = CourseRecommender(df)
@@ -111,7 +111,7 @@ if page == "🏠 Home":
     st.title("🏠 Personalised Course Recommender")
     st.markdown(
         "Discover the best online courses tailored to **your** interests, "
-        "skill level, and career goals — powered by TF-IDF + hybrid ranking."
+        "skill level, and career goals — powered by Sentence Transformers + hybrid ranking."
     )
     if model_ready:
         col1, col2, col3 = st.columns(3)

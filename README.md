@@ -10,8 +10,7 @@
 course-recommender/
 ├── data/                  
 │   └── processed/
-│       ├── courses.csv        ← Intermediate merged dataset
-│       └── courses_final.csv  ← Final cleaned catalog (use this for recs)
+│       └── courses.csv        ← Final cleaned catalog (use this for recs)
 ├── models/                
 │   └── embeddings.npy     ← Saved Sentence Transformer embeddings (cache)
 ├── notebooks/             
@@ -56,7 +55,7 @@ uv pip install -r requirements.txt
 
 Run the preprocessing script to clean, merge, and normalise all four raw datasets into a single catalog:
 ```bash
-python src/preprocess.py --input data/processed/courses.csv --output data/processed/courses_final.csv
+.venv\Scripts\python src\preprocess.py
 ```
 This applies level normalisation, parses reviews/students, strips special characters/HTML, and runs a comprehensive catalog validation check.
 
@@ -70,23 +69,23 @@ Make sure your virtual environment is activated.
 
 ```bash
 # 1. Fit the model and compute semantic embeddings (first run is slow, saves cached embeddings.npy)
-python main.py --data-path data/processed/courses_final.csv --query "machine learning python" --save-model --evaluate
+.venv\Scripts\python main.py --data-path data/processed/courses.csv --query "machine learning python" --save-model --evaluate
 
 # 2. Subsequent queries load from cache instantly (< 0.1 seconds)
-python main.py --data-path data/processed/courses_final.csv --query "deep learning pytorch"
+.venv\Scripts\python main.py --data-path data/processed/courses.csv --query "deep learning pytorch"
 
 # Find semantically similar courses to a specific title
-python main.py --data-path data/processed/courses_final.csv --similar "Introduction to Python"
+.venv\Scripts\python main.py --data-path data/processed/courses.csv --similar "Introduction to Python"
 
 # Custom hybrid ranker weights
-python main.py --data-path data/processed/courses_final.csv --query "data science" --w-sim 0.7 --w-rating 0.15 --w-pop 0.15
+.venv\Scripts\python main.py --data-path data/processed/courses.csv --query "data science" --w-sim 0.7 --w-rating 0.15 --w-pop 0.15
 ```
 
 ### Streamlit web app
 
 To start the interactive UI:
 ```bash
-python -m streamlit run app.py
+.venv\Scripts\python -m streamlit run app.py
 ```
 > **Note**: Streamlit automatically loads the cached `embeddings.npy` file from `models/`.
 
@@ -95,7 +94,7 @@ python -m streamlit run app.py
 ## Architecture
 
 ```
-courses_final.csv (Unified Course Catalog)
+courses.csv (Unified Course Catalog)
     │
     ▼
 DataPreprocessor            # Level mapping, clean_text(), title/skills boosting

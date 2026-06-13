@@ -1,5 +1,5 @@
-"""
-preprocess_final.py - Production-ready final preprocessing pipeline.
+r"""
+preprocess.py - Production-ready final preprocessing pipeline.
 
 Covers all 9 audit phases:
   1. Data loading with correct dtypes
@@ -13,9 +13,8 @@ Covers all 9 audit phases:
   9. Final CSV export
 
 Usage:
-    .venv\\Scripts\\python src\\preprocess_final.py
-    .venv\\Scripts\\python src\\preprocess_final.py --input data/processed/courses.csv
-                                                    --output data/processed/courses_final.csv
+    .venv\Scripts\python src\preprocess.py
+    .venv\Scripts\python src\preprocess.py --input data/raw --output data/processed/courses.csv
 """
 
 import re
