@@ -74,16 +74,19 @@ The raw datasets are removed.
 Make sure your virtual environment is activated.
 
 ```bash
-# 1. Pure Semantic Query (no user login)
+# 1. To make the embeddings and save the model
+.venv\Scripts\python main.py --data-path data/processed/courses.csv --query "machine learning python" --save-model --evaluate
+
+# 2. Pure Semantic Query (no user login)
 .venv\Scripts\python main.py --query "machine learning python"
 
-# 2. Hybrid Query (provides personalized collaborative score for 'user_84')
+# 3. Hybrid Query (provides personalized collaborative score for 'user_84')
 .venv\Scripts\python main.py --query "data science" --user-id "user_84"
 
-# 3. Find semantically similar courses to a specific title
+# 4. Find semantically similar courses to a specific title
 .venv\Scripts\python main.py --similar "Introduction to Python"
 
-# 4. Custom hybrid ranker weights
+# 5. Custom hybrid ranker weights
 .venv\Scripts\python main.py --query "data science" --user-id "user_84" --w-semantic 0.6 --w-collaborative 0.2 --w-rating 0.1 --w-pop 0.1
 ```
 
