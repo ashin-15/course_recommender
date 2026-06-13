@@ -17,8 +17,6 @@ course-recommender/
 │       └── course_map.csv              ← Maps CF IDs to catalog titles
 ├── models/                
 │   └── embeddings.npy                  ← Saved Sentence Transformer embeddings (cache)
-├── notebooks/             
-│   └── 01_eda.ipynb       
 ├── src/
 │   ├── __init__.py
 │   ├── preprocess.py                   ← DataPreprocessor & final clean pipeline
@@ -59,11 +57,13 @@ uv pip install -r requirements.txt
 
 ## Preprocessing Pipeline
 
-Run the preprocessing script to clean, merge, and normalise all four raw datasets into a single catalog:
+Already ran the preprocessing script to clean, merge, and normalise all four raw datasets into a single catalog:
 ```bash
 .venv\Scripts\python src\preprocess.py
 ```
 This applies level normalisation, parses reviews/students, strips special characters/HTML, and runs a comprehensive catalog validation check.
+
+The raw datasets are removed.
 
 ---
 
@@ -77,14 +77,14 @@ Make sure your virtual environment is activated.
 # 1. Pure Semantic Query (no user login)
 .venv\Scripts\python main.py --query "machine learning python"
 
-# 2. Hybrid Query (provides personalized collaborative score for 'U001')
-.venv\Scripts\python main.py --query "data science" --user-id "U001"
+# 2. Hybrid Query (provides personalized collaborative score for 'user_84')
+.venv\Scripts\python main.py --query "data science" --user-id "user_84"
 
 # 3. Find semantically similar courses to a specific title
 .venv\Scripts\python main.py --similar "Introduction to Python"
 
 # 4. Custom hybrid ranker weights
-.venv\Scripts\python main.py --query "data science" --user-id "U001" --w-semantic 0.6 --w-collaborative 0.2 --w-rating 0.1 --w-pop 0.1
+.venv\Scripts\python main.py --query "data science" --user-id "user_84" --w-semantic 0.6 --w-collaborative 0.2 --w-rating 0.1 --w-pop 0.1
 ```
 
 ### Streamlit web app
