@@ -185,3 +185,10 @@ The preprocessor auto-detects column names. Tested aliases include:
 | `difficulty`  | level, course_difficulty, skill_level, experience_level          |
 
 ---
+
+## Future Work
+
+1. Incorporate real-time user feedback and behavioral signals.
+2. Expand to multi-modal recommendations (video, articles, and certifications).
+3. Leverage advanced deep learning models for even better personalization.
+4. Explore cross-platform and global recommendation capabilities.
