@@ -4,6 +4,9 @@
 
 ---
 
+#WARNING
+When first opening the deployment, it may take some time (7-8mins) to load the model and it's embeddings.
+
 ## Project Structure
 
 ```
